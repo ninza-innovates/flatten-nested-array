@@ -138,6 +138,66 @@ describe("values outside the integer contract", () => {
       new TypeError("Array must contain only integers or nested arrays")
     );
   });
+
+  test("throws when a hole inherits an indexed value", () => {
+    const proto = [7, 8];
+    const input = [1];
+    Object.setPrototypeOf(input, proto);
+    input.length = 2;
+
+    expect(input[1]).toBe(8);
+    expect(Object.hasOwn(input, 1)).toBe(false);
+    expect(() => flattenArray(input)).toThrow(
+      new TypeError("Array must contain only integers or nested arrays")
+    );
+    expect(input[0]).toBe(1);
+    expect(input).toHaveLength(2);
+    expect(Object.getPrototypeOf(input)).toBe(proto);
+  });
+
+  test("does not flatten an array inherited through a hole", () => {
+    const proto = [[9]];
+    const input = [];
+    Object.setPrototypeOf(input, proto);
+    input.length = 1;
+
+    expect(Array.isArray(input[0])).toBe(true);
+    expect(() => flattenArray(input)).toThrow(
+      new TypeError("Array must contain only integers or nested arrays")
+    );
+    expect(proto[0]).toEqual([9]);
+  });
+
+  test("does not invoke an inherited getter on a hole", () => {
+    let calls = 0;
+    const proto = [];
+    Object.defineProperty(proto, 0, {
+      configurable: true,
+      get() {
+        calls += 1;
+        return 4;
+      },
+    });
+    const input = [];
+    Object.setPrototypeOf(input, proto);
+    input.length = 1;
+
+    expect(() => flattenArray(input)).toThrow(
+      new TypeError("Array must contain only integers or nested arrays")
+    );
+    expect(calls).toBe(0);
+  });
+
+  test("keeps own elements that shadow an inherited index", () => {
+    const proto = [7, 8, 9];
+    const input = [1, 2, 3];
+    Object.setPrototypeOf(input, proto);
+
+    expect(flattenArray(input)).toEqual([1, 2, 3]);
+    expect(input[0]).toBe(1);
+    expect(input[1]).toBe(2);
+    expect(input[2]).toBe(3);
+  });
 });
 
 describe("values the integer contract keeps", () => {
@@ -256,6 +316,33 @@ describe("optional depth", () => {
     expect(() => flattenArray([1, , [2]], 0)).toThrow(
       new TypeError("Array must contain only integers or nested arrays")
     );
+  });
+
+  test("does not read an inherited hole past the depth limit", () => {
+    let calls = 0;
+    const proto = [];
+    Object.defineProperty(proto, 1, {
+      configurable: true,
+      get() {
+        calls += 1;
+        return 5;
+      },
+    });
+    const nested = [1];
+    Object.setPrototypeOf(nested, proto);
+    nested.length = 2;
+
+    expect(() => flattenArray([0, nested], 1)).toThrow(
+      new TypeError("Array must contain only integers or nested arrays")
+    );
+    expect(calls).toBe(0);
+
+    const kept = flattenArray([0, nested], 0);
+    expect(kept[0]).toBe(0);
+    expect(kept[1]).toBe(nested);
+    expect(calls).toBe(0);
+    expect(nested[0]).toBe(1);
+    expect(nested).toHaveLength(2);
   });
 
   test("does not walk a cycle that sits past the depth limit", () => {

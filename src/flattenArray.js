@@ -27,8 +27,10 @@
  * @throws {TypeError} If `arr` is not an array ("Input must be an array").
  * @throws {TypeError} If `depth` is not a non-negative integer or `Infinity`
  * ("Depth must be a non-negative integer or Infinity").
- * @throws {TypeError} If a visited value is neither an integer nor an array
- * ("Array must contain only integers or nested arrays").
+ * @throws {TypeError} If a visited value is neither an integer nor an array,
+ * or the index is a sparse hole
+ * ("Array must contain only integers or nested arrays"). A hole is an index
+ * the array does not own, even when the prototype chain has a value there.
  * @throws {TypeError} If an entered array refers back to itself through the
  * current path ("Array must not contain circular references"). The same
  * nested array may still appear in more than one place. A cycle past
@@ -64,6 +66,14 @@ function flattenArray(arr, depth = Infinity) {
       ancestors.delete(array);
       stack.pop();
       continue;
+    }
+
+    // An empty slot is not an element. Reading the index would otherwise
+    // accept a value inherited from the prototype chain.
+    if (!Object.hasOwn(array, frame.index)) {
+      throw new TypeError(
+        "Array must contain only integers or nested arrays"
+      );
     }
 
     const item = array[frame.index];

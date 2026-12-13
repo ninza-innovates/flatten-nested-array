@@ -52,7 +52,7 @@ In a terminal, the prompt reads one line of JSON. Ctrl+D with nothing typed, and
 
 - The first argument must be an array. Otherwise throw `TypeError` with the message `Input must be an array`.
 - An optional `depth` limits how many levels are flattened. It defaults to `Infinity`. `0` copies the top level only. `depth` must be a non-negative integer or `Infinity`; otherwise throw `TypeError` with the message `Depth must be a non-negative integer or Infinity`. Arrays past that limit are returned as they were passed and are not validated further.
-- Every visited leaf must pass `Number.isInteger`. Otherwise throw `TypeError` with the message `Array must contain only integers or nested arrays`.
+- Every visited leaf must pass `Number.isInteger`. Otherwise throw `TypeError` with the message `Array must contain only integers or nested arrays`. A sparse hole is an index the array does not own and throws that same error, even when the prototype chain has a value at that index.
 - An array that appears again on the current path throws `TypeError` with the message `Array must not contain circular references`. The same nested array may appear in more than one place when that does not form a cycle. A cycle past `depth` is left in place.
 - Empty arrays that are flattened contribute no values. Integers stay in left-to-right order.
 

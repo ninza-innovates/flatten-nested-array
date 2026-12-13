@@ -136,7 +136,9 @@ subclasses are flattened the same way as plain arrays. A visited leaf is
 kept only when `Number.isInteger` is true, including `0`, negative integers,
 and the safe integer bounds. Fractional numbers, `NaN`, `Infinity`, strings,
 `null`, `undefined`, booleans, bigints, and sparse holes throw when they are
-visited. Values nested deeper than `depth` are not visited.
+visited. A hole is an index the array does not own, so a value inherited from
+the prototype chain is not an element. Values nested deeper than `depth` are
+not visited.
 
 `flattenArray` throws `TypeError` in four cases:
 
