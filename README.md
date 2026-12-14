@@ -204,9 +204,9 @@ Enter your input (must be valid JSON format).
 
     Flattened Result: [ 1, 2, 3, 4 ]
 
-The printed array includes every element, including results longer than 100 integers.
+The printed array includes every element, including results longer than 100 integers, and each integer is written with its exact decimal digits.
 
-A terminal session reads the single line entered at the prompt. Ctrl+D with nothing typed, and a terminal that closes before Enter, count as empty input. Text already typed when that happens is parsed. Ctrl+C cancels the prompt and exits 130. Piped input is read until end of file as one JSON value, so a pretty-printed array works and a trailing newline is optional. Empty input, invalid JSON, and text after that JSON value print `Error:` on stderr and exit 1.
+A terminal session reads the single line entered at the prompt. Ctrl+D with nothing typed, and a terminal that closes before Enter, count as empty input. Text already typed when that happens is parsed. Ctrl+C cancels the prompt and exits 130. Piped input is read until end of file as one JSON value, so a pretty-printed array works and a trailing newline is optional. A JSON number is accepted only when it is exactly that integer. A token that rounds to a different integer, a fraction that rounds to an integer, and a magnitude that overflows or underflows are errors. Empty input, invalid JSON, text after that JSON value, and an inexact JSON number print `Error:` on stderr and exit 1.
 
 ------------------------------------------------------------------------
 
