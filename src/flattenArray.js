@@ -103,6 +103,106 @@ function flattenArray(arr, depth = Infinity) {
 module.exports = flattenArray;
 
 /**
+ * True when the JSON number `source` is exactly the integer `value`.
+ *
+ * `JSON.parse` has already rounded: `9007199254740993` becomes a different
+ * integer, `1.0000000000000001` becomes `1`, `1e-400` becomes `0`, and
+ * `1e309` becomes `Infinity`. Comparing with `Number(source)` repeats that
+ * rounding, so the token is evaluated as a decimal integer. Call this only
+ * for integers and non-finite values. Exact spellings such as `1.0` and
+ * `1e2` match.
+ *
+ * @param {string} source The JSON number token.
+ * @param {number} value The number `JSON.parse` produced from `source`.
+ * @returns {boolean}
+ */
+function jsonIntegerIsExact(source, value) {
+  if (!Number.isFinite(value)) {
+    return false;
+  }
+
+  const match = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(
+    source
+  );
+  if (!match) {
+    return false;
+  }
+
+  const negative = match[1] === "-";
+  const whole = match[2];
+  const frac = match[3] || "";
+  const expDigits = match[4];
+  const digits = whole + frac;
+
+  if (/^0+$/.test(digits)) {
+    return negative ? Object.is(value, -0) : Object.is(value, 0);
+  }
+
+  let exp = 0;
+  if (expDigits) {
+    // An exponent this long is 0 or Infinity in a JS number, and it is not
+    // a faithful integer. All-zero digits were handled above (`0e<huge>`).
+    if (expDigits.replace(/^[+-]/, "").length > 15) {
+      return false;
+    }
+    exp = Number(expDigits);
+  }
+
+  const scale = exp - frac.length;
+  const significantLength = digits.replace(/^0+/, "").length;
+  let int;
+
+  if (scale < 0) {
+    const divExp = -scale;
+    // 10^divExp has more digits than the significant source, so it cannot
+    // divide that integer evenly.
+    if (divExp >= significantLength) {
+      return false;
+    }
+    const numerator = BigInt(digits);
+    const divisor = 10n ** BigInt(divExp);
+    if (numerator % divisor !== 0n) {
+      return false;
+    }
+    int = numerator / divisor;
+  } else if (significantLength + scale > 309) {
+    // More than 309 digits is past Number.MAX_VALUE, so it cannot be finite.
+    return false;
+  } else {
+    int = BigInt(digits) * 10n ** BigInt(scale);
+  }
+
+  if (negative) {
+    int = -int;
+  }
+  if (int === 0n) {
+    return negative ? Object.is(value, -0) : Object.is(value, 0);
+  }
+  return BigInt(value) === int;
+}
+
+/**
+ * Formats a flat list of integers for the CLI.
+ *
+ * Spacing matches a short `util.inspect` array. Every element is included.
+ * Each integer is its exact decimal: the default number format prints `2^63`
+ * as `9223372036854776000` and `10^21` as `1e+21`.
+ *
+ * @param {Array<number>} result Integers produced by a full flatten.
+ * @returns {string}
+ */
+function formatFlattenedResult(result) {
+  if (result.length === 0) {
+    return "[]";
+  }
+
+  const parts = result.map((value) =>
+    Object.is(value, -0) ? "-0" : BigInt(value).toString()
+  );
+  return `[ ${parts.join(", ")} ]`;
+}
+
+/**
  * Interactive CLI Mode.
  *
  * In a terminal, the prompt reads one line of JSON. Ctrl+D with no line,
@@ -111,24 +211,36 @@ module.exports = flattenArray;
  * 130. Piped input is read until end of file as a single JSON value, so
  * pretty-printed arrays and values with no trailing newline are accepted.
  * A successful flatten prints every element of the result and exits 0.
- * Empty input, invalid JSON, trailing non-JSON text, or a value
- * `flattenArray` rejects prints `Error:` on stderr and exits 1, so a
- * script can tell failure from success.
+ * Integers are written with their exact decimal digits.
+ * Empty input, invalid JSON, trailing non-JSON text, a JSON number that is
+ * not exactly that integer, or a value `flattenArray` rejects prints
+ * `Error:` on stderr and exits 1, so a script can tell failure from success.
  */
 if (require.main === module) {
-  const { inspect } = require("util");
-
   const prompt = "Enter a nested array (example: [[1,2,[3]],4]): ";
 
   const finish = (answer) => {
     try {
-      const parsedInput = JSON.parse(answer);
+      const parsedInput = JSON.parse(answer, (_key, value, context) => {
+        if (
+          typeof value === "number" &&
+          (Number.isInteger(value) || !Number.isFinite(value)) &&
+          context != null &&
+          typeof context.source === "string" &&
+          !jsonIntegerIsExact(context.source, value)
+        ) {
+          const shown =
+            context.source.length > 48
+              ? `${context.source.slice(0, 45)}...`
+              : context.source;
+          throw new TypeError(
+            `JSON number ${shown} is not an exact integer`
+          );
+        }
+        return value;
+      });
       const result = flattenArray(parsedInput);
-      // Passing the array itself would stop at util.inspect's default of 100 elements.
-      console.log(
-        "Flattened Result:",
-        inspect(result, { maxArrayLength: Infinity, colors: false })
-      );
+      console.log("Flattened Result:", formatFlattenedResult(result));
     } catch (error) {
       console.error("Error:", error.message);
       process.exitCode = 1;

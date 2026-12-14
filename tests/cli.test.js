@@ -1,6 +1,5 @@
 const { spawnSync } = require("child_process");
 const path = require("path");
-const { inspect } = require("util");
 
 const script = path.join(__dirname, "..", "src", "flattenArray.js");
 
@@ -99,15 +98,64 @@ describe("interactive CLI", () => {
     const result = runCli(
       `${JSON.stringify(values.map((value) => [value]))}\n`
     );
-    const expected = inspect(values, {
-      maxArrayLength: Infinity,
-      colors: false,
-    });
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain(`Flattened Result: ${expected}`);
+    expect(result.stdout).toContain(
+      `Flattened Result: [ ${values.join(", ")} ]`
+    );
     expect(result.stdout).not.toContain("more items");
+  });
+
+  test.each([
+    ["an integer that rounds", "9007199254740993"],
+    ["a negative integer that rounds", "-9007199254740993"],
+    ["a fraction that rounds to an integer", "1.0000000000000001"],
+    ["a negative fraction that rounds to an integer", "-1.0000000000000001"],
+    ["a fraction that underflows to zero", "1e-400"],
+    ["a magnitude that overflows", "1e309"],
+    ["a power of ten that is not exact", "1e23"],
+  ])("rejects a JSON number that is %s", (_label, token) => {
+    const result = runCli(`[1, [${token}]]\n`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `Error: JSON number ${token} is not an exact integer\n`
+    );
+    expect(result.stdout).not.toContain("Flattened Result:");
+  });
+
+  test("shortens a long inexact JSON number in the error", () => {
+    const token = "12345678901234567890123456789012345678901234567890";
+    const result = runCli(`[${token}]\n`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "Error: JSON number 123456789012345678901234567890123456789012345... is not an exact integer\n"
+    );
+    expect(result.stderr).not.toContain(token);
+  });
+
+  test("keeps exact JSON integers, including alternate spellings", () => {
+    const result = runCli("[1.0, [1e2, [-0, 9007199254740992]]]\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain(
+      "Flattened Result: [ 1, 100, -0, 9007199254740992 ]"
+    );
+  });
+
+  test("prints exact decimals for integers past the safe range", () => {
+    const result = runCli("[9223372036854775808, [1e21]]\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain(
+      "Flattened Result: [ 9223372036854775808, 1000000000000000000000 ]"
+    );
+    expect(result.stdout).not.toContain("9223372036854776000");
+    expect(result.stdout).not.toContain("1e+21");
   });
 });
 
