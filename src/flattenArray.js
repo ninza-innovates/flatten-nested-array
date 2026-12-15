@@ -109,8 +109,9 @@ module.exports = flattenArray;
  * integer, `1.0000000000000001` becomes `1`, `1e-400` becomes `0`, and
  * `1e309` becomes `Infinity`. Comparing with `Number(source)` repeats that
  * rounding, so the token is evaluated as a decimal integer. Call this only
- * for integers and non-finite values. Exact spellings such as `1.0` and
- * `1e2` match.
+ * for integers and non-finite values. Exact spellings such as `1.0`, `1e2`,
+ * and `1e0000000000000001` match. Leading zeros in an exponent do not change
+ * the value.
  *
  * @param {string} source The JSON number token.
  * @param {number} value The number `JSON.parse` produced from `source`.
@@ -140,12 +141,18 @@ function jsonIntegerIsExact(source, value) {
 
   let exp = 0;
   if (expDigits) {
-    // An exponent this long is 0 or Infinity in a JS number, and it is not
-    // a faithful integer. All-zero digits were handled above (`0e<huge>`).
-    if (expDigits.replace(/^[+-]/, "").length > 15) {
+    const expSign = expDigits[0] === "-" ? -1 : 1;
+    // Leading zeros do not make the exponent large: `1e0000000000000001`
+    // is 10. Count only the significant digits. More than 15 of those is
+    // 0 or non-finite for a non-zero significand, and it is not a faithful
+    // integer. All-zero digits were handled above (`0e<huge>`).
+    const expBody = expDigits.replace(/^[+-]/, "").replace(/^0+/, "");
+    if (expBody.length > 15) {
       return false;
     }
-    exp = Number(expDigits);
+    if (expBody.length > 0) {
+      exp = expSign * Number(expBody);
+    }
   }
 
   const scale = exp - frac.length;

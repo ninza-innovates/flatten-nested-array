@@ -146,6 +146,40 @@ describe("interactive CLI", () => {
     );
   });
 
+  test("accepts an exact integer when the exponent has leading zeros", () => {
+    const result = runCli(
+      "[-0e0000000000000001,1e0000000000000000,1e0000000000000001,-5e+00000000000000001,1e-0000000000000000,1.5e0000000000000001,2500e-0000000000000002,1e0000000000000000022]\n"
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain(
+      "Flattened Result: [ -0, 1, 10, -50, 1, 15, 25, 10000000000000000000000 ]"
+    );
+  });
+
+  test("rejects an inexact power of ten when the exponent has leading zeros", () => {
+    const token = "1e0000000000000000023";
+    const result = runCli(`[1,[${token}]]\n`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `Error: JSON number ${token} is not an exact integer\n`
+    );
+    expect(result.stdout).not.toContain("Flattened Result:");
+  });
+
+  test("rejects a huge exponent that is not only leading zeros", () => {
+    const token = "1e-" + "9".repeat(16);
+    const result = runCli(`[${token}]\n`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `Error: JSON number ${token} is not an exact integer\n`
+    );
+    expect(result.stdout).not.toContain("Flattened Result:");
+  });
+
   test("prints exact decimals for integers past the safe range", () => {
     const result = runCli("[9223372036854775808, [1e21]]\n");
 
