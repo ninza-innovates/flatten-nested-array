@@ -217,7 +217,9 @@ function formatFlattenedResult(result) {
  * already typed; that text is parsed. Ctrl+C cancels the prompt and exits
  * 130. Piped input is read until end of file as a single JSON value, so
  * pretty-printed arrays and values with no trailing newline are accepted.
- * A successful flatten prints every element of the result and exits 0.
+ * The piped prompt is its own line; the result or error follows, so the
+ * outcome is not appended to the prompt. A successful flatten prints every
+ * element of the result and exits 0.
  * Integers are written with their exact decimal digits.
  * Empty input, invalid JSON, trailing non-JSON text, a JSON number that is
  * not exactly that integer, or a value `flattenArray` rejects prints
@@ -289,8 +291,10 @@ if (require.main === module) {
   } else {
     const fs = require("fs");
     // Read stdin before writing so a full pipe cannot deadlock on the prompt.
+    // End the prompt line. Nothing is waiting for keystrokes, and leaving it
+    // open glues the result to the prompt or drops the newline on failure.
     const answer = fs.readFileSync(0, "utf8");
-    process.stdout.write(prompt);
+    process.stdout.write(`${prompt}\n`);
     finish(answer);
   }
 }

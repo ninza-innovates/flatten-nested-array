@@ -22,6 +22,28 @@ describe("interactive CLI", () => {
     expect(result.stderr).toBe("");
   });
 
+  test("prints the piped prompt and the result on separate lines", () => {
+    const result = runCli("[[1,2,[3]],4]\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): \n" +
+        "Flattened Result: [ 1, 2, 3, 4 ]\n"
+    );
+  });
+
+  test("ends the piped prompt line when input is rejected", () => {
+    const result = runCli("not-json\n");
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): \n"
+    );
+    expect(result.stderr).toMatch(/^Error: /);
+    expect(result.stdout).not.toContain("Flattened Result:");
+  });
+
   test("reports invalid JSON on stderr and exits 1", () => {
     const result = runCli("not-json\n");
 
