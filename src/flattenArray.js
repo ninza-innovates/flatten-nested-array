@@ -189,6 +189,138 @@ function jsonIntegerIsExact(source, value) {
 }
 
 /**
+ * Index just after the JSON string that opens at `start`.
+ *
+ * `start` points at the opening quote. Escapes are skipped so a quote or
+ * digit inside the string is not read as syntax. Valid JSON is scanned, so
+ * the string has a closing quote.
+ *
+ * @param {string} source
+ * @param {number} start
+ * @returns {number}
+ */
+function skipJsonString(source, start) {
+  let i = start + 1;
+  const n = source.length;
+
+  while (i < n) {
+    const c = source[i];
+    if (c === "\\") {
+      i += 2;
+      continue;
+    }
+    if (c === '"') {
+      return i + 1;
+    }
+    i += 1;
+  }
+
+  return n;
+}
+
+/**
+ * Index just after the JSON number that opens at `start`.
+ *
+ * Returns `start` when the text there is not a number. `JSON.parse` has
+ * already accepted `source`, so a real number token matches this grammar.
+ *
+ * @param {string} source
+ * @param {number} start
+ * @returns {number}
+ */
+function scanJsonNumber(source, start) {
+  const isDigit = (c) => c >= "0" && c <= "9";
+  let i = start;
+  const n = source.length;
+
+  if (source[i] === "-") {
+    i += 1;
+  }
+  if (i >= n || !isDigit(source[i])) {
+    return start;
+  }
+  if (source[i] === "0") {
+    i += 1;
+  } else {
+    while (i < n && isDigit(source[i])) {
+      i += 1;
+    }
+  }
+  if (source[i] === ".") {
+    i += 1;
+    if (i >= n || !isDigit(source[i])) {
+      return start;
+    }
+    while (i < n && isDigit(source[i])) {
+      i += 1;
+    }
+  }
+  if (source[i] === "e" || source[i] === "E") {
+    let j = i + 1;
+    if (source[j] === "+" || source[j] === "-") {
+      j += 1;
+    }
+    if (j >= n || !isDigit(source[j])) {
+      return start;
+    }
+    while (j < n && isDigit(source[j])) {
+      j += 1;
+    }
+    i = j;
+  }
+
+  return i;
+}
+
+/**
+ * Throws when a JSON number token in `source` is not exactly that integer.
+ *
+ * Call this only after `JSON.parse` has accepted `source`. Tokens are scanned
+ * iteratively, including inside arrays nested past the call stack. A
+ * `JSON.parse` reviver walks that nesting with recursive calls and throws
+ * `Maximum call stack size exceeded` before `flattenArray` can run. Digits
+ * inside strings are not number tokens.
+ *
+ * @param {string} source JSON text that `JSON.parse` has accepted.
+ * @throws {TypeError} If a number token is not exactly an integer
+ * ("JSON number … is not an exact integer").
+ */
+function rejectInexactJsonIntegers(source) {
+  const n = source.length;
+  let i = 0;
+
+  while (i < n) {
+    const c = source[i];
+    if (c === '"') {
+      i = skipJsonString(source, i);
+      continue;
+    }
+    if (c === "-" || (c >= "0" && c <= "9")) {
+      const end = scanJsonNumber(source, i);
+      if (end === i) {
+        i += 1;
+        continue;
+      }
+      const token = source.slice(i, end);
+      const value = JSON.parse(token);
+      if (
+        (Number.isInteger(value) || !Number.isFinite(value)) &&
+        !jsonIntegerIsExact(token, value)
+      ) {
+        const shown =
+          token.length > 48 ? `${token.slice(0, 45)}...` : token;
+        throw new TypeError(
+          `JSON number ${shown} is not an exact integer`
+        );
+      }
+      i = end;
+      continue;
+    }
+    i += 1;
+  }
+}
+
+/**
  * Formats a flat list of integers for the CLI.
  *
  * Spacing matches a short `util.inspect` array. Every element is included.
@@ -217,9 +349,10 @@ function formatFlattenedResult(result) {
  * already typed; that text is parsed. Ctrl+C cancels the prompt and exits
  * 130. Piped input is read until end of file as a single JSON value, so
  * pretty-printed arrays and values with no trailing newline are accepted.
- * The piped prompt is its own line; the result or error follows, so the
- * outcome is not appended to the prompt. A successful flatten prints every
- * element of the result and exits 0.
+ * Nesting deeper than the call stack is accepted. The piped prompt is its
+ * own line; the result or error follows, so the outcome is not appended to
+ * the prompt. A successful flatten prints every element of the result and
+ * exits 0.
  * Integers are written with their exact decimal digits.
  * Empty input, invalid JSON, trailing non-JSON text, a JSON number that is
  * not exactly that integer, or a value `flattenArray` rejects prints
@@ -230,24 +363,8 @@ if (require.main === module) {
 
   const finish = (answer) => {
     try {
-      const parsedInput = JSON.parse(answer, (_key, value, context) => {
-        if (
-          typeof value === "number" &&
-          (Number.isInteger(value) || !Number.isFinite(value)) &&
-          context != null &&
-          typeof context.source === "string" &&
-          !jsonIntegerIsExact(context.source, value)
-        ) {
-          const shown =
-            context.source.length > 48
-              ? `${context.source.slice(0, 45)}...`
-              : context.source;
-          throw new TypeError(
-            `JSON number ${shown} is not an exact integer`
-          );
-        }
-        return value;
-      });
+      const parsedInput = JSON.parse(answer);
+      rejectInexactJsonIntegers(answer);
       const result = flattenArray(parsedInput);
       console.log("Flattened Result:", formatFlattenedResult(result));
     } catch (error) {
