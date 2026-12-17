@@ -213,6 +213,45 @@ describe("interactive CLI", () => {
     expect(result.stdout).not.toContain("9223372036854776000");
     expect(result.stdout).not.toContain("1e+21");
   });
+
+  test("does not treat digits inside a JSON string as a number token", () => {
+    const result = runCli('["ok \\" 1e309", 2]\n');
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "Error: Array must contain only integers or nested arrays\n"
+    );
+    expect(result.stderr).not.toContain("not an exact integer");
+  });
+
+  test("flattens JSON nested deeper than the call stack", () => {
+    // Same depth the library test uses to get past the call stack.
+    let input = "1";
+    for (let i = 0; i < 25000; i++) {
+      input = `[${input}]`;
+    }
+
+    const result = runCli(input);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Flattened Result: [ 1 ]");
+  });
+
+  test("rejects an inexact JSON number nested deeper than the call stack", () => {
+    let input = "1e23";
+    for (let i = 0; i < 25000; i++) {
+      input = `[${input}]`;
+    }
+
+    const result = runCli(input);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "Error: JSON number 1e23 is not an exact integer\n"
+    );
+    expect(result.stdout).not.toContain("Flattened Result:");
+  });
 });
 
 // The interactive branch runs only when stdin is a TTY. python3 allocates
