@@ -328,7 +328,10 @@ describe("terminal prompt", () => {
 
     expect(result.harnessError).toBe("");
     expect(result.status).toBe(0);
-    expect(result.output).toContain("Flattened Result: [ 1, 2, 3, 4 ]");
+    expect(result.output).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): [[1,2,[3]],4]\n" +
+        "Flattened Result: [ 1, 2, 3, 4 ]\n"
+    );
   });
 
   test("exits 1 when Ctrl+D closes an empty prompt", () => {
@@ -336,7 +339,10 @@ describe("terminal prompt", () => {
 
     expect(result.harnessError).toBe("");
     expect(result.status).toBe(1);
-    expect(result.output).toMatch(/Error: /);
+    expect(result.output).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): \n" +
+        "Error: Unexpected end of JSON input\n"
+    );
     expect(result.output).not.toContain("Flattened Result:");
   });
 
@@ -345,6 +351,9 @@ describe("terminal prompt", () => {
 
     expect(result.harnessError).toBe("");
     expect(result.status).toBe(130);
+    expect(result.output).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): \n"
+    );
     expect(result.output).not.toContain("Flattened Result:");
     expect(result.output).not.toMatch(/Error: /);
   });
@@ -354,6 +363,9 @@ describe("terminal prompt", () => {
 
     expect(result.harnessError).toBe("");
     expect(result.status).toBe(130);
+    expect(result.output).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): [[1,2]]\n"
+    );
     expect(result.output).not.toContain("Flattened Result:");
   });
 
@@ -362,6 +374,21 @@ describe("terminal prompt", () => {
 
     expect(result.harnessError).toBe("");
     expect(result.status).toBe(0);
-    expect(result.output).toContain("Flattened Result: [ 1, 2 ]");
+    expect(result.output).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): [[1,2]]\n" +
+        "Flattened Result: [ 1, 2 ]\n"
+    );
+  });
+
+  test("prints a rejected line on the next line when the terminal closes", () => {
+    const result = runCliTTY("nope\u0004", "dumb");
+
+    expect(result.harnessError).toBe("");
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(
+      /^Enter a nested array \(example: \[\[1,2,\[3\]\],4\]\): nope\nError: /
+    );
+    expect(result.output.endsWith("\n")).toBe(true);
+    expect(result.output).not.toContain("Flattened Result:");
   });
 });
