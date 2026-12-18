@@ -346,9 +346,12 @@ function formatFlattenedResult(result) {
  *
  * In a terminal, the prompt reads one line of JSON. Ctrl+D with no line,
  * or a terminal that closes before Enter, is empty input unless text was
- * already typed; that text is parsed. Ctrl+C cancels the prompt and exits
- * 130. Piped input is read until end of file as a single JSON value, so
- * pretty-printed arrays and values with no trailing newline are accepted.
+ * already typed; that text is parsed. Closing that way does not submit a
+ * newline, so the outcome is written on the next line instead of being
+ * glued to the prompt or to text already typed. Ctrl+C cancels the prompt
+ * and exits 130. Piped input is read until end of file as a single JSON
+ * value, so pretty-printed arrays and values with no trailing newline are
+ * accepted.
  * Nesting deeper than the call stack is accepted. The piped prompt is its
  * own line; the result or error follows, so the outcome is not appended to
  * the prompt. A successful flatten prints every element of the result and
@@ -396,6 +399,10 @@ if (require.main === module) {
     rl.once("close", () => {
       if (settled) return;
       settled = true;
+      // Enter already moved to the next line. EOF did not, so end the prompt
+      // line before the result or error. Otherwise it is glued to the prompt
+      // or to text already typed.
+      process.stdout.write("\n");
       finish(rl.line);
     });
 
