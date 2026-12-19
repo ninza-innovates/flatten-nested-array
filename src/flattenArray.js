@@ -352,10 +352,11 @@ function formatFlattenedResult(result) {
  * and exits 130. Piped input is read until end of file as a single JSON
  * value, so pretty-printed arrays and values with no trailing newline are
  * accepted.
- * Nesting deeper than the call stack is accepted. The piped prompt is its
- * own line; the result or error follows, so the outcome is not appended to
- * the prompt. A successful flatten prints every element of the result and
- * exits 0.
+ * Nesting deeper than the call stack is accepted. Piped JSON may be larger
+ * than the kernel pipe buffer, and it may arrive after the process starts.
+ * The piped prompt is its own line; the result or error follows, so the
+ * outcome is not appended to the prompt. A successful flatten prints every
+ * element of the result and exits 0.
  * Integers are written with their exact decimal digits.
  * Empty input, invalid JSON, trailing non-JSON text, a JSON number that is
  * not exactly that integer, or a value `flattenArray` rejects prints
@@ -413,12 +414,20 @@ if (require.main === module) {
       rl.close();
     });
   } else {
-    const fs = require("fs");
-    // Read stdin before writing so a full pipe cannot deadlock on the prompt.
-    // End the prompt line. Nothing is waiting for keystrokes, and leaving it
-    // open glues the result to the prompt or drops the newline on failure.
-    const answer = fs.readFileSync(0, "utf8");
-    process.stdout.write(`${prompt}\n`);
-    finish(answer);
+    // Checking process.stdin.isTTY put fd 0 in non-blocking mode, so a
+    // synchronous read throws EAGAIN when the pipe is empty or larger than
+    // the kernel buffer. Collect stdin until EOF. Write the prompt only
+    // after that, so a full pipe cannot deadlock. End the prompt line.
+    // Nothing is waiting for keystrokes, and leaving it open glues the
+    // result to the prompt or drops the newline on failure.
+    const chunks = [];
+    process.stdin.on("data", (chunk) => {
+      chunks.push(chunk);
+    });
+    process.stdin.on("end", () => {
+      const answer = Buffer.concat(chunks).toString("utf8");
+      process.stdout.write(`${prompt}\n`);
+      finish(answer);
+    });
   }
 }
