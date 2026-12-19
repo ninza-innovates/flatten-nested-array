@@ -1,4 +1,4 @@
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const path = require("path");
 
 const script = path.join(__dirname, "..", "src", "flattenArray.js");
@@ -236,6 +236,56 @@ describe("interactive CLI", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Flattened Result: [ 1 ]");
+  });
+
+  test("flattens piped JSON larger than the kernel pipe buffer", () => {
+    // Linux pipe capacity is typically 64KiB. A synchronous stdin read
+    // throws EAGAIN once the document no longer fits in that buffer.
+    const values = Array.from({ length: 20000 }, (_, index) => index);
+    const input = JSON.stringify(values);
+
+    expect(Buffer.byteLength(input)).toBeGreaterThan(65536);
+
+    const result = runCli(`${input}\n`);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      "Enter a nested array (example: [[1,2,[3]],4]): \n" +
+        `Flattened Result: [ ${values.join(", ")} ]\n`
+    );
+  });
+
+  test("reads piped JSON that arrives after the process starts", (done) => {
+    const child = spawn(process.execPath, [script]);
+    let stdout = "";
+    let stderr = "";
+
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("close", (status) => {
+      try {
+        expect(status).toBe(0);
+        expect(stderr).toBe("");
+        expect(stdout).toBe(
+          "Enter a nested array (example: [[1,2,[3]],4]): \n" +
+            "Flattened Result: [ 1, 2, 3, 4 ]\n"
+        );
+        done();
+      } catch (error) {
+        done(error);
+      }
+    });
+
+    setTimeout(() => {
+      child.stdin.end("[[1,2,[3]],4]\n");
+    }, 150);
   });
 
   test("rejects an inexact JSON number nested deeper than the call stack", () => {
